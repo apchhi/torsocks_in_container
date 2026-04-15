@@ -117,9 +117,9 @@ SocksPort 0.0.0.0:9050
 UseBridges 1
 ClientTransportPlugin obfs4 exec /usr/bin/lyrebird
 
-Bridge obfs4 51.38.220.35:42954 B84BDFE3724928B06FC178FF50D5852E5AB7942A cert=6tpTDdnOaRl2elQqdxSmrJ5Gt9JkWcbquznpxx/lqVjRKv/bVecFnXie96KoblCWfvVjYA iat-mode=0
-Bridge obfs4 57.129.117.251:61919 85F9547D13078145C9D894AFB981BA6E4B880B61 cert=TZc+BzJg7PNIxRt0uXt3aYVmALDwV3y0UeYAioxrPfjS3Fz9lE5oTOzoX2ShaCxVtuA+UQ iat-mode=0
-Bridge obfs4 86.119.0.151:25262 CDA13CF52FFF3A70AEFB3A793B16DC2A63406531 cert=veuTKH5BmSqP3Lbashf8DiprMXxenwTryXRVNKMqMJ+vL2lyC3rzQQQlVwaGgjv6UUU/QA iat-mode=0
+Bridge obfs4 51.3...UQ iat-mode=0
+Bridge obfs4 57.29....UQ iat-mode=0
+Bridge obfs4 86.1.../QA iat-mode=0
 
 DataDirectory /var/lib/tor
 Log notice stdout
