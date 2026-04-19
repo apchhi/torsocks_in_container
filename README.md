@@ -1,97 +1,58 @@
-Tor клиент в Podman на Fedora (Alpine + obfs4 bridges)
+***Минимальная и изолированная схема запуска Tor-клиента в rootless Podman на Fedora с контейнером на базе Alpine. Tor работает внутри контейнера, на хосте доступен локальный SOCKS5-прокси 127.0.0.1:9050. Для обхода блокировок используется obfs4 через lyrebird.***
 
-Минимальная и изолированная настройка Tor-клиента для Fedora с использованием Podman и контейнера на базе Alpine.
-
-В этой схеме Tor работает внутри контейнера, а на хосте доступен локальный SOCKS5-прокси по адресу 127.0.0.1:9050. Для обхода блокировок используются obfs4 bridges через Lyrebird.
-
-Цель — изолировать Tor от системы, но использовать его так же, как при классической установке:
-
-CLI через torsocks
-
-приложения с поддержкой SOCKS5
-
-браузеры через 127.0.0.1:9050
-
-
+Цель — изолировать Tor от системы, сохранив привычный рабочий процесс:
+- CLI через `torsocks`  
+- приложения с поддержкой SOCKS5  
+- браузеры через 127.0.0.1:9050
 
 ---
 
-Возможности
-
-Rootless Podman на Fedora
-
-Контейнер с Tor на Alpine
-
-Поддержка obfs4 через lyrebird
-
-Доступ только с localhost (127.0.0.1:9050)
-
-Совместимость с torsocks
-
-Без прозрачного прокси всей системы
-
-
+## Возможности
+- Rootless Podman на Fedora  
+- Контейнер с Tor на Alpine  
+- Поддержка obfs4 через lyrebird  
+- Доступ только с localhost (127.0.0.1:9050)  
+- Совместимость с `torsocks`  
+- Нет прозрачного проксирования всей системы
 
 ---
 
-Архитектура
+## Архитектура
 
-[ Приложения на хосте ]
-        │
-        ├── torsocks
-        └── SOCKS5 (127.0.0.1:9050)
-                │
-                ▼
-[ Контейнер Podman: Tor + Lyrebird ]
-                │
-                ▼
-         [ obfs4 bridges ]
-                │
-                ▼
-            [ Tor сеть ]
-
+Приложения на хосте  
+├─ `torsocks`  
+└─ SOCKS5 127.0.0.1:9050 → Контейнер (Tor + lyrebird) → obfs4 bridges → Tor сеть
 
 ---
 
-Требования
-
-Fedora
-
-Установленный Podman
-
-Интернет
-
-Рабочие obfs4 мосты
-
-
+## Требования
+- Fedora  
+- Установленный Podman  
+- Интернет  
+- Рабочие obfs4 мосты
 
 ---
 
-1. Установка Podman
+## Быстрая инструкция
 
+### 1. Установка Podman
+```bash
 sudo dnf install -y podman podman-compose
-
-Проверка:
-
 podman info
+```
 
-
----
-
-2. Структура проекта
-
+### 2. Структура проекта
+```bash
 mkdir -p ~/podman/tor
 cd ~/podman/tor
+# ожидаемая структура:
+# ~/podman/tor/
+# ├── Containerfile
+# └── torrc
+```
 
-~/podman/tor/
-├── Containerfile
-└── torrc
-
-
----
-
-3. Containerfile
-
+### 3. Containerfile
+```dockerfile
 FROM alpine:latest
 
 RUN apk add --no-cache tor torsocks lyrebird && \
@@ -102,428 +63,146 @@ RUN apk add --no-cache tor torsocks lyrebird && \
 COPY torrc /etc/tor/torrc
 
 USER tor
-
 EXPOSE 9050
-
 CMD ["tor", "-f", "/etc/tor/torrc"]
+```
 
-
----
-
-4. Конфигурация Tor
-
+### 4. Пример torrc
+```text
 SocksPort 0.0.0.0:9050
 
 UseBridges 1
 ClientTransportPlugin obfs4 exec /usr/bin/lyrebird
 
+# Замените на актуальные мосты
 Bridge obfs4 51.3...UQ iat-mode=0
 Bridge obfs4 57.29....UQ iat-mode=0
 Bridge obfs4 86.1.../QA iat-mode=0
 
 DataDirectory /var/lib/tor
 Log notice stdout
+```
 
-
----
-
-5. Сборка
-
+### 5. Сборка
+```bash
 podman build --no-cache -t tor-client .
+```
 
-
----
-
-6. Запуск
-
+### 6. Запуск
+```bash
 podman rm -f tor-client 2>/dev/null || true
 
 podman run -d \
   --name tor-client \
   -p 127.0.0.1:9050:9050 \
   tor-client
+```
 
-
----
-
-7. Проверка логов
-
+### 7. Логи
+```bash
 podman logs -f tor-client
+# Ожидается: Bootstrapped 100% (done)
+```
 
-Ожидается:
-
-Bootstrapped 100% (done)
-
-
----
-
-8. Проверка SOCKS
-
+### 8. Проверка SOCKS
+```bash
 curl --proxy socks5h://127.0.0.1:9050 https://icanhazip.com
+```
 
-
----
-
-9. Использование torsocks
-
+### 9. torsocks
+```bash
 sudo dnf install torsocks
 
-# примеры
+# Примеры
 torsocks curl https://icanhazip.com
 torsocks wget https://example.com
 torsocks git clone https://github.com/...
-
+```
 
 ---
 
-10. Браузеры
+## Настройка браузеров
 
-Firefox
+- Firefox: Settings → Network Settings → Manual proxy  
+  - SOCKS Host: `127.0.0.1`  
+  - Port: `9050`  
+  - SOCKS v5, включить “Proxy DNS when using SOCKS v5”
 
-SOCKS: 127.0.0.1
-
-Порт: 9050
-
-SOCKS v5
-
-Proxy DNS включить
-
-
-Chromium
-
+- Chromium:
+```bash
 chromium --proxy-server="socks5://127.0.0.1:9050" \
---host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost"
-
+  --host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost"
+```
 
 ---
 
-11. Управление контейнером
-
+## Управление контейнером
+```bash
 podman start tor-client
 podman stop tor-client
 podman restart tor-client
 podman logs -f tor-client
-
+```
 
 ---
 
-12. Автозапуск
-
+## Автозапуск (systemd user)
+```bash
 podman generate systemd --name tor-client --files --new
 mkdir -p ~/.config/systemd/user
 mv container-tor-client.service ~/.config/systemd/user/
 
 systemctl --user daemon-reload
 systemctl --user enable --now container-tor-client.service
-
 loginctl enable-linger "$USER"
-
-
----
-
-13. Частые проблемы
-
-obfs4proxy not found
-
-Используй lyrebird, а не obfs4proxy.
-
+```
 
 ---
 
-SOCKS не отвечает
-
-Причины:
-
-SocksPort не 0.0.0.0
-
-есть SocksPolicy
-
-
+## Частые проблемы
+- obfs4proxy not found — используйте `lyrebird`.  
+- SOCKS не отвечает — проверьте `SocksPort` (должен быть `0.0.0.0:9050`) и отсутствие `SocksPolicy`.  
+- Bootstrapped, но нет соединений — нормально; Tor может не достроить цепочку с первого раза.
 
 ---
 
-Bootstrap есть, но нет соединений
-
-Нормально — Tor иногда не может построить цепочку с первого раза.
-
-
----
-
-14. Безопасность
-
-Это НЕ VPN
-
-Только настроенные приложения идут через Tor
-
-Всегда используй socks5h://
-
-
+## Безопасность — ключевые моменты
+- Это НЕ VPN — только настроенные приложения идут через Tor.  
+- Всегда использовать `socks5h://` (h = DNS через Tor).  
+- Некоторые приложения могут игнорировать прокси — `torsocks` помогает частично, но не универсально.
 
 ---
 
-15. Итог
-
-Tor в контейнере
-обход блокировок через obfs4
-локальный SOCKS5
-совместимость с torsocks
-Полноценная изолированная Tor-среда.
-
-
-
-p.s.
-
-***ИСПОЛЬЗОВАНИЕ***
-
-Отлично — у тебя теперь полностью рабочая схема:
-
-Tor в контейнере → ✅
-
-obfs4 bridges → ✅
-
-SOCKS доступен на 127.0.0.1:9050 → ✅
-
-curl уже проходит → ✅
-
-
-Теперь вопрос — как это использовать на практике.
-
-
----
-
-🧠 Общая логика
-
-Ты построил SOCKS5-прокси:
-
-127.0.0.1:9050 → Tor → bridges → интернет
-
-Любое приложение должно:
-
-👉 либо уметь SOCKS
-👉 либо запускаться через torsocks
-
-
----
-
-🔹 Вариант 1 — torsocks (универсально)
-
-Это самый близкий к "классической установке" способ.
-
-Установка (если ещё нет)
-
-sudo dnf install torsocks
-
-
----
-
-Использование
-
-torsocks curl https://icanhazip.com
-torsocks wget https://example.com
-
-
----
-
-Любые CLI-программы
-
-torsocks git clone https://github.com/...
-torsocks ssh user@host
-torsocks python script.py
-
-👉 Работает через LD_PRELOAD, перехватывает сетевые вызовы
-
-
----
-
-Ограничения torsocks
-
-❗ НЕ работает с:
-
-setuid программами
-
-некоторыми бинарями с нестандартной сетью
-
-UDP
-
-
-
----
-
-🔹 Вариант 2 — через SOCKS напрямую (лучше для браузеров)
-
-
----
-
-🌐 Firefox
-
-Открываешь:
-
-Settings → Network Settings → Manual proxy
-
-Ставишь:
-
-SOCKS Host: 127.0.0.1
-
-Port: 9050
-
-✔ SOCKS v5
-
-✔ Proxy DNS when using SOCKS v5
-
-
-
----
-
-🌐 Chromium / Chrome
-
-Запуск:
-
-chromium --proxy-server="socks5://127.0.0.1:9050"
-
-или твой путь:
-
-/usr/bin/chromium-browser --proxy-server="socks5://127.0.0.1:9050"
-
-
----
-
-🔐 Важно для браузеров
-
-Добавь:
-
---host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost"
-
-Иначе DNS может утекать.
-
-
----
-
-🔹 Вариант 3 — через переменные окружения
-
-Работает для многих программ:
-
+## Практическое использование — варианты
+1. torsocks (универсально, через LD_PRELOAD)  
+   - Ограничения: не работает с setuid, UDP, некоторыми бинарями.  
+2. SOCKS напрямую (браузеры) — см. секцию выше.  
+3. Переменные окружения:
+```bash
 export ALL_PROXY=socks5h://127.0.0.1:9050
-
-Теперь:
-
-curl https://icanhazip.com
-
-
----
-
-🔹 Вариант 4 — для Python / скриптов
-
-requests + socks
-
-pip install requests[socks]
-
+```
+4. Для Python:
+```python
+# pip install requests[socks]
 import requests
-
-proxies = {
-    "http": "socks5h://127.0.0.1:9050",
-    "https": "socks5h://127.0.0.1:9050"
-}
-
+proxies = {"http":"socks5h://127.0.0.1:9050","https":"socks5h://127.0.0.1:9050"}
 print(requests.get("https://icanhazip.com", proxies=proxies).text)
-
-
----
-
-🔹 Вариант 5 — твоя архитектура (лучший вариант)
-
-Ты уже делал алиасы (identity, dirty и т.д.)
-
-Сделай так:
-
-
----
-
-alias для Tor-прокси
-
+```
+5. Алиасы:
+```bash
 alias torify="torsocks"
-
-
----
-
-alias для браузера через Tor
-
 alias tor-browser="/usr/bin/chromium-browser --proxy-server='socks5://127.0.0.1:9050'"
-
-
----
-
-🔥 Важные моменты безопасности
-
-1. DNS
-
-Всегда используй:
-
-socks5h://
-
-НЕ:
-
-socks5://
-
-👉 h = DNS через Tor
-
+```
 
 ---
 
-2. IP не один
-
-Tor меняет цепочки → IP может прыгать
-
-
----
-
-3. Это НЕ VPN
-
-часть трафика может уйти мимо (если приложение игнорирует прокси)
-
-torsocks решает это частично
-
-
+## Что можно улучшить
+- Смена IP через ControlPort (SIGNAL NEWNYM)  
+- Несколько Tor-контейнеров для ротации цепочек  
+- Изоляция приложений (clean/dirty профили)  
+- Полный transparent proxy (iptables) — более сложная схема
 
 ---
 
-🚀 Что можно сделать дальше (по желанию)
-
-Теперь у тебя база готова. Можно улучшить:
-
-1. 🔁 смена IP (ControlPort)
-
-→ SIGNAL NEWNYM
-
-2. 🧱 несколько Tor контейнеров
-
-→ ротация / разные цепочки
-
-3. 🔐 изоляция приложений
-
-→ как ты планировал (clean / dirty профили)
-
-4. 🌐 полный transparent proxy
-
-→ через iptables (но тебе сейчас не нужно)
-
-
----
-
-Итог
-
-Ты сделал:
-
-✔ контейнеризированный Tor клиент
-✔ с obfs4 обходом DPI
-✔ с SOCKS интерфейсом
-✔ совместимый с torsocks
-
-Это практически production-ready схема.
-
-
----
-
-Если хочешь — дальше можно:
-
-👉 встроить это в систему профилей (identity, dirty, dev)
-👉 или сделать автоматическую ротацию IP и мульти-Tor архитектуру
+## Итог
+Контейнеризированный Tor-клиент с obfs4 и локальным SOCKS5, совместимый с `torsocks`, даёт изолированную и практичную схему для работы через Tor.
